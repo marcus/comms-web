@@ -1,0 +1,100 @@
+{
+  "version": 1,
+  "id": "comms-web",
+  "title": "Comms Web",
+  "description": "A real-time web inbox and observer for Comms: a browser page, thin Node routes, and two local services behind adapters.",
+  "provenance": "Authored 2026-09-11 from the comms-web repository at commit 3988e4b: README.md, vite.config.ts, start-comms-web.sh, every route under src/routes, and every non-test module under src/lib. Current elements are traced from src/routes/+page.svelte and the API routes. src/lib/comms.svelte.ts (a CommsStore class) is not imported by any route or component and is therefore omitted rather than shown as a runtime path. The Comms daemon and the Avatars service are external; Comms is modeled in its own repository. No proposed work was found in docs/plans/active.",
+  "boundaries": [
+    {
+      "id": "browser-origin",
+      "title": "Browser (same-origin only)",
+      "description": "Runs in the viewer's browser and talks only to its own origin. A remote browser never reaches localhost services directly.",
+      "kind": "process",
+      "members": ["browser.page", "browser.live", "browser.compose", "browser.receipts", "browser.portraits", "browser.theme", "browser.formatting", "shared.receipt_state", "shared.recipe_resolution"],
+      "color": "#759EB5"
+    },
+    {
+      "id": "node-process",
+      "title": "Node server process",
+      "description": "adapter-node build on 127.0.0.1:9111 in the start script. Holds only an avatar render cache and a write queue; all message state lives in Comms.",
+      "kind": "process",
+      "members": ["server.data", "server.events", "server.publish", "server.thread", "server.receipts", "server.avatars_api", "server.comms_bridge", "server.avatars_bridge", "server.prefs", "shared.portrait"],
+      "color": "#739886"
+    },
+    {
+      "id": "read-only-comms",
+      "title": "Reads that never acknowledge",
+      "description": "Observe, thread, and receipts are reads. None advances any agent's cursor; retrieval bookkeeping happens inside Comms.",
+      "kind": "permission",
+      "members": ["server.data", "server.events", "server.thread", "server.receipts"],
+      "color": "#B59669"
+    },
+    {
+      "id": "acts-as-agent",
+      "title": "Publishes as a chosen agent",
+      "description": "The only mutation toward Comms. The browser picks an existing handle and the server forwards it as X-Comms-Agent-ID; trusted-local, not authenticated.",
+      "kind": "permission",
+      "members": ["browser.compose", "server.publish"],
+      "color": "#C48282"
+    },
+    {
+      "id": "owned-state",
+      "title": "State this app owns",
+      "description": "The only durable data Comms Web writes: avatar preferences on disk and the theme choice in localStorage.",
+      "kind": "storage",
+      "members": ["server.prefs", "server.prefs_file", "browser.theme"],
+      "color": "#89A579"
+    },
+    {
+      "id": "external-services",
+      "title": "Local services behind adapters",
+      "description": "Comms over its Unix socket; Avatars over loopback HTTP, started on demand. Each is reached through one bridge module.",
+      "kind": "network",
+      "members": ["server.comms_bridge", "server.avatars_bridge", "comms", "avatars"],
+      "color": "#9A91C4"
+    }
+  ],
+  "scenes": [
+    {
+      "id": "overview",
+      "title": "Browser, server, and two local services",
+      "description": "A single-page inbox talks to thin Node routes, which bridge to the Comms daemon and the Avatars service.",
+      "expanded": [],
+      "proposed": false,
+      "lens": "structure"
+    },
+    {
+      "id": "live-inbox",
+      "title": "Loading and keeping the inbox live",
+      "description": "Initial load in one round trip, then Server-Sent Events fed by a 1.2s observe poll, threads on selection, and a reply or compose sent as a chosen agent.",
+      "expanded": ["browser", "server"],
+      "proposed": false,
+      "lens": "structure"
+    },
+    {
+      "id": "receipts",
+      "title": "What reached each agent",
+      "description": "The receipts panel polls independently of new-message events and derives one word per agent with the same rule the CLI uses.",
+      "expanded": ["browser", "shared"],
+      "proposed": false,
+      "lens": "structure"
+    },
+    {
+      "id": "portraits",
+      "title": "Portraits and preferences",
+      "description": "Scope-resolved avatar recipes, an on-demand Avatars service with caching and fallback, and an append-only preference log.",
+      "scope": "server",
+      "expanded": ["server"],
+      "proposed": false,
+      "lens": "structure"
+    },
+    {
+      "id": "trust-boundaries",
+      "title": "What is read, what is written, and as whom",
+      "description": "Same-origin browser, a stateless Node process, reads that never acknowledge, the one mutation that acts as an agent, and the app's own small state.",
+      "expanded": ["browser", "server", "shared"],
+      "proposed": false,
+      "lens": "trust"
+    }
+  ]
+}

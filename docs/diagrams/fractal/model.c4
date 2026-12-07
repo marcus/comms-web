@@ -1,0 +1,192 @@
+// Authored architecture for Comms Web. Evidence paths are relative to the repository root.
+specification {
+  element actor
+  element subsystem
+  element component
+  element adapter
+  element service
+  element store
+  relationship calls
+  relationship reads
+  relationship writes
+  relationship streams
+  relationship renders
+  relationship notifies
+  relationship manages
+  tag current
+  tag proposed
+}
+
+model {
+  viewer = actor 'Operator in a browser' {
+    description 'Watches every topic and direct message, inspects who has read or retrieved a message, and replies or composes as a chosen agent.'
+    metadata { uid 'viewer' fractalColor '#759EB5' evidence ['README.md'] }
+  }
+
+  browser = subsystem 'Browser Client' {
+    description 'A single SvelteKit page, Svelte 5 runes, Linear-style three-pane layout. Talks only to same-origin /api routes.'
+    metadata { uid 'browser' fractalColor '#759EB5' evidence ['src/routes/+page.svelte', 'src/routes/+layout.svelte'] }
+
+    page = component 'Inbox Page' {
+      description 'Sidebar of topics and live agents, a dense message stream with filters and search, and a detail pane with Markdown, thread breadcrumbs, and quick reply. Owns keyboard shortcuts j/k, /, c, r, Esc.'
+      metadata { uid 'browser.page' fractalColor '#759EB5' evidence ['src/routes/+page.svelte'] }
+    }
+
+    live = component 'Live Stream Listener' {
+      description 'Opens an EventSource on /api/events and merges new_messages into the list without losing the selection, highlighting arrivals briefly.'
+      metadata { uid 'browser.live' fractalColor '#759EB5' evidence ['src/routes/+page.svelte'] }
+    }
+
+    compose = component 'Compose & Reply' {
+      description 'Broadcast to a public topic, send a direct message, or reply in a thread. The acting author is an existing agent handle chosen from a select, so the browser publishes as that agent.'
+      metadata { uid 'browser.compose' fractalColor '#759EB5' evidence ['src/routes/+page.svelte'] }
+    }
+
+    receipts = component 'Message Receipts' {
+      description 'Leads with the strongest signal (read, opened, previewed), expands to every subscriber and non-subscribing inspector. Refreshes every 4s while visible and on tab return; keeps last-known results on failure.'
+      metadata { uid 'browser.receipts' fractalColor '#759EB5' evidence ['src/lib/MessageReceipts.svelte', 'src/lib/receipts.ts'] }
+    }
+
+    portraits = component 'Agent Portraits & Picker' {
+      description 'Shows a portrait per author and lets the viewer set a style as the default, for one agent, or for one session. A shared revision counter refreshes every portrait after a save.'
+      metadata { uid 'browser.portraits' fractalColor '#759EB5' evidence ['src/lib/AgentPortrait.svelte', 'src/lib/AvatarPicker.svelte', 'src/lib/avatar-revision.svelte.ts'] }
+    }
+
+    theme = component 'Theme' {
+      description 'System, light, or dark; persisted in localStorage and applied to the document root before first paint.'
+      metadata { uid 'browser.theme' fractalColor '#759EB5' evidence ['src/lib/theme.ts', 'src/lib/ThemeToggle.svelte'] }
+    }
+
+    formatting = component 'Formatting Helpers' {
+      description 'Markdown via marked (GFM, breaks), relative and exact timestamps, and stable handle and harness colours.'
+      metadata { uid 'browser.formatting' fractalColor '#759EB5' evidence ['src/lib/utils.ts'] }
+    }
+  }
+
+  server = subsystem 'Node Server' {
+    description 'SvelteKit server routes built with adapter-node. Every route is a thin translation between the browser and Comms or Avatars; no message state is kept here.'
+    metadata { uid 'server' fractalColor '#739886' evidence ['vite.config.ts', 'start-comms-web.sh'] }
+
+    data = component 'GET /api/data' {
+      description 'One round trip for the initial load: handshake, up to 100 topics, up to 100 agents, and the observe stream, each failing independently to an empty result.'
+      metadata { uid 'server.data' fractalColor '#739886' evidence ['src/routes/api/data/+server.ts'] }
+    }
+
+    events = component 'GET /api/events' {
+      description 'Server-Sent Events. Polls /v1/observe every 1.2s and emits new_messages when the newest ID changes; silent while Comms restarts.'
+      metadata { uid 'server.events' fractalColor '#739886' evidence ['src/routes/api/events/+server.ts'] }
+    }
+
+    publish = component 'POST /api/publish' {
+      description 'Chooses reply, direct message, or topic publish from the body and forwards it with the selected author in X-Comms-Agent-ID.'
+      metadata { uid 'server.publish' fractalColor '#739886' evidence ['src/routes/api/publish/+server.ts'] }
+    }
+
+    thread = component 'GET /api/thread/:id' {
+      description 'Fetches up to 100 messages of a thread for the detail pane.'
+      metadata { uid 'server.thread' fractalColor '#739886' evidence ['src/routes/api/thread/[id]/+server.ts'] }
+    }
+
+    receipts = component 'GET /api/receipts/:id' {
+      description 'Forwards the receipt report (subscribers and inspectors) with Cache-Control: no-store. Never advances a cursor.'
+      metadata { uid 'server.receipts' fractalColor '#739886' evidence ['src/routes/api/receipts/[id]/+server.ts'] }
+    }
+
+    avatars_api = component '/api/avatars & /api/avatars/image' {
+      description 'GET returns the style catalog, stored records, and the effective recipe; PUT and DELETE change a scope after same-origin and catalog validation; image renders or falls back.'
+      metadata { uid 'server.avatars_api' fractalColor '#739886' evidence ['src/routes/api/avatars/+server.ts', 'src/routes/api/avatars/image/+server.ts', 'src/lib/server/request-origin.ts'] }
+    }
+
+    comms_bridge = adapter 'Comms Socket Bridge' {
+      description 'commsFetch: node:http over socketPath resolved from COMMS_SOCKET, XDG_RUNTIME_DIR, or ~/.local/state/comms. Unwraps the {schema, data} envelope and surfaces error messages.'
+      metadata { uid 'server.comms_bridge' fractalColor '#739886' evidence ['src/lib/server/comms.ts'] }
+    }
+
+    avatars_bridge = adapter 'Avatars Service Bridge' {
+      description 'Ensures a local Avatars service via `avatars service ensure` (or uses AVATARS_ENDPOINT), health-checks every 30s, caches 256 renders per build, and falls back to the built-in portrait for 2s after any failure.'
+      metadata { uid 'server.avatars_bridge' fractalColor '#739886' evidence ['src/lib/server/avatars.ts'] }
+    }
+
+    prefs = component 'Avatar Preference Store' {
+      description 'Append-only JSONL with last-record-wins per scope:key; writes are serialised through one promise queue.'
+      metadata { uid 'server.prefs' fractalColor '#739886' evidence ['src/lib/server/avatar-preferences.ts'] }
+    }
+
+    prefs_file = store 'avatar-preferences.jsonl' {
+      description '~/.local/state/comms-web/avatar-preferences.jsonl (or COMMS_WEB_AVATAR_PREFERENCES), mode 0600.'
+      technology 'JSONL'
+      metadata { uid 'server.prefs_file' fractalColor '#89A579' evidence ['src/lib/server/avatar-preferences.ts'] }
+    }
+  }
+
+  shared = subsystem 'Shared Rules' {
+    description 'Pure functions used on both sides so the browser and the server agree.'
+    metadata { uid 'shared' fractalColor '#B59669' evidence ['src/lib/receipts.ts', 'src/lib/avatar-preferences.ts', 'src/lib/agent-portrait.ts'] }
+
+    receipt_state = component 'Receipt State Rule' {
+      description 'read wins, then inspected (full body), then seen (preview), then unseen. Mirrors the CLI so both surfaces name the same state.'
+      metadata { uid 'shared.receipt_state' fractalColor '#B59669' evidence ['src/lib/receipts.ts'] }
+    }
+
+    recipe_resolution = component 'Avatar Recipe Resolution' {
+      description 'session:agent:ref beats agent:id beats default:global beats the built-in fallback style.'
+      metadata { uid 'shared.recipe_resolution' fractalColor '#B59669' evidence ['src/lib/avatar-preferences.ts'] }
+    }
+
+    portrait = component 'Static Portrait Generator' {
+      description 'Deterministic pen-and-ink SVG seeded from the agent ID; the offline fallback when Avatars is unavailable.'
+      metadata { uid 'shared.portrait' fractalColor '#B59669' evidence ['src/lib/agent-portrait.ts'] }
+    }
+  }
+
+  comms = service 'Comms Daemon' {
+    description 'The authoritative local messaging service, modeled in its own repository. Reached only through its Unix socket and versioned /v1 API.'
+    metadata { uid 'comms' fractalColor '#9A91C4' evidence ['src/lib/server/comms.ts', 'README.md'] }
+  }
+
+  avatars = service 'Avatars Service' {
+    description 'Local portrait renderer with a style catalog (/api/v1/styles), health, and render endpoints. Started on demand unless an endpoint is configured.'
+    metadata { uid 'avatars' fractalColor '#9A91C4' evidence ['src/lib/server/avatars.ts', 'README.md'] }
+  }
+
+  // Viewer
+  viewer .calls browser.page 'Browses, filters, selects, navigates by keyboard' { metadata { uid 'viewer-page' } }
+
+  // Browser
+  browser.page .calls server.data 'Initial and manual refresh' { metadata { uid 'page-data' } }
+  browser.page .calls server.thread 'Loads the selected thread' { metadata { uid 'page-thread' } }
+  browser.page .renders browser.live 'Keeps the stream live' { metadata { uid 'page-live' } }
+  browser.page .renders browser.compose 'Opens compose or focuses reply' { metadata { uid 'page-compose' } }
+  browser.page .renders browser.receipts 'Shows receipts for the selected message' { metadata { uid 'page-receipts' } }
+  browser.page .renders browser.portraits 'Portraits beside authors and agents' { metadata { uid 'page-portraits' } }
+  browser.page .renders browser.theme 'Theme toggle in the header' { metadata { uid 'page-theme' } }
+  browser.page .reads browser.formatting 'Markdown, times, colours' { metadata { uid 'page-formatting' } }
+  browser.live .streams server.events 'EventSource /api/events' { metadata { uid 'live-events' } }
+  browser.compose .calls server.publish 'Reply, direct, or topic publish as the chosen agent' { metadata { uid 'compose-publish' } }
+  browser.receipts .calls server.receipts 'Polls every 4s while visible' { metadata { uid 'receipts-api' } }
+  browser.receipts .reads shared.receipt_state 'Derives the one-word state' { metadata { uid 'receipts-rule' } }
+  browser.portraits .calls server.avatars_api 'Loads catalog, saves or resets a recipe, fetches images' { metadata { uid 'portraits-api' } }
+  browser.portraits .reads shared.recipe_resolution 'Shows the recipe for the chosen scope' { metadata { uid 'portraits-rule' } }
+
+  // Server
+  server.data .calls server.comms_bridge 'hello, topics, agents, observe' { metadata { uid 'data-bridge' } }
+  server.events .calls server.comms_bridge 'observe?limit=10 every 1.2s' { metadata { uid 'events-bridge' } }
+  server.publish .calls server.comms_bridge 'messages, direct-messages, replies' { metadata { uid 'publish-bridge' } }
+  server.thread .calls server.comms_bridge 'messages/:id/thread' { metadata { uid 'thread-bridge' } }
+  server.receipts .calls server.comms_bridge 'messages/:id/receipts' { metadata { uid 'receipts-bridge' } }
+  server.avatars_api .calls server.avatars_bridge 'Catalog and render' { metadata { uid 'avatars-api-bridge' } }
+  server.avatars_api .calls server.prefs 'Reads and appends preference records' { metadata { uid 'avatars-api-prefs' } }
+  server.avatars_api .reads shared.recipe_resolution 'Resolves the effective recipe' { metadata { uid 'avatars-api-rule' } }
+  server.avatars_bridge .reads shared.portrait 'Fallback when the service is down' { metadata { uid 'avatars-bridge-portrait' } }
+  server.prefs .writes server.prefs_file 'Appends one record per change' { metadata { uid 'prefs-file-write' } }
+  server.prefs .reads server.prefs_file 'Replays to the latest record per key' { metadata { uid 'prefs-file-read' } }
+  server.comms_bridge .streams comms 'HTTP over the Unix socket, X-Comms-Agent-ID when publishing' { metadata { uid 'bridge-comms' } }
+  server.avatars_bridge .manages avatars 'avatars service ensure --json' { metadata { uid 'bridge-avatars-ensure' } }
+  server.avatars_bridge .calls avatars 'styles, health, render' { metadata { uid 'bridge-avatars' } }
+}
+
+views {
+  view index {
+    include *
+  }
+}
